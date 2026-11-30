@@ -16,6 +16,7 @@ class PlutoVisibilityLayout extends RenderObjectWidget
     required this.delegate,
     required this.scrollController,
     this.initialViewportDimension = 1920,
+    this.cacheExtent = 0,
   });
 
   @override
@@ -28,6 +29,10 @@ class PlutoVisibilityLayout extends RenderObjectWidget
   /// When the viewportDimension of scrollPosition cannot be obtained in the first build stage,
   /// it is used instead of viewportDimension of scroll.
   final double initialViewportDimension;
+
+  /// Viewport widths built beyond each horizontal edge; see
+  /// [PlutoGridConfiguration.columnCacheExtent].
+  final double cacheExtent;
 
   @override
   PlutoVisibilityLayoutRenderObjectElement createElement() =>
@@ -92,9 +97,15 @@ class PlutoVisibilityLayoutRenderObjectElement extends RenderObjectElement
     return (widget as PlutoVisibilityLayout).children;
   }
 
-  double get _visibleFirst => scrollController.offset;
+  /// The built range: the viewport plus [PlutoVisibilityLayout.cacheExtent]
+  /// on each side.
+  double get _visibleFirst => scrollController.offset - _cacheExtent;
 
-  double get _visibleLast => _visibleFirst + _contentSize;
+  double get _visibleLast =>
+      scrollController.offset + _contentSize + _cacheExtent;
+
+  double get _cacheExtent =>
+      _contentSize * (widget as PlutoVisibilityLayout).cacheExtent;
 
   double get _contentSize {
     return scrollController.hasClients &&

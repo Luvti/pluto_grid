@@ -178,6 +178,7 @@ class PlutoBodyColumnsState extends PlutoStateWithChange<PlutoBodyColumns> {
         ),
         scrollController: _scroll,
         initialViewportDimension: MediaQuery.sizeOf(context).width,
+        cacheExtent: stateManager.configuration.columnCacheExtent,
         children: children,
       ),
     );

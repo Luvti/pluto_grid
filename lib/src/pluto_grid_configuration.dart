@@ -90,6 +90,16 @@ class PlutoGridConfiguration {
 
   final PlutoGridLocaleText localeText;
 
+  /// Viewport widths of columns built beyond each horizontal edge of the body.
+  ///
+  /// Rows build only the columns in this range, and each row rebuilds when
+  /// the range starts or ends in another column. At `0` that happens every
+  /// time a column scrolls into view. A wider range costs more cells per row
+  /// while scrolling vertically and saves those rebuilds while scrolling
+  /// horizontally; a table up to `1 + 2 * columnCacheExtent` viewports wide
+  /// builds all its columns once.
+  final double columnCacheExtent;
+
   const PlutoGridConfiguration({
     this.enableMoveDownAfterSelecting = false,
     this.enableMoveHorizontalInEditing = false,
@@ -103,6 +113,7 @@ class PlutoGridConfiguration {
     this.columnFilter = const PlutoGridColumnFilterConfig(),
     this.columnSize = const PlutoGridColumnSizeConfig(),
     this.localeText = const PlutoGridLocaleText(),
+    this.columnCacheExtent = 0,
   });
 
   const PlutoGridConfiguration.dark({
@@ -118,6 +129,7 @@ class PlutoGridConfiguration {
     this.columnFilter = const PlutoGridColumnFilterConfig(),
     this.columnSize = const PlutoGridColumnSizeConfig(),
     this.localeText = const PlutoGridLocaleText(),
+    this.columnCacheExtent = 0,
   });
 
   void updateLocale() {
@@ -174,6 +186,7 @@ class PlutoGridConfiguration {
     PlutoGridColumnFilterConfig? columnFilter,
     PlutoGridColumnSizeConfig? columnSize,
     PlutoGridLocaleText? localeText,
+    double? columnCacheExtent,
   }) {
     return PlutoGridConfiguration(
       enableMoveDownAfterSelecting:
@@ -188,6 +201,7 @@ class PlutoGridConfiguration {
       columnFilter: columnFilter ?? this.columnFilter,
       columnSize: columnSize ?? this.columnSize,
       localeText: localeText ?? this.localeText,
+      columnCacheExtent: columnCacheExtent ?? this.columnCacheExtent,
     );
   }
 
@@ -207,7 +221,8 @@ class PlutoGridConfiguration {
             scrollbar == other.scrollbar &&
             columnFilter == other.columnFilter &&
             columnSize == other.columnSize &&
-            localeText == other.localeText;
+            localeText == other.localeText &&
+            columnCacheExtent == other.columnCacheExtent;
   }
 
   @override
@@ -222,6 +237,7 @@ class PlutoGridConfiguration {
     columnFilter,
     columnSize,
     localeText,
+    columnCacheExtent,
   );
 }
 
@@ -306,6 +322,7 @@ class PlutoGridStyleConfig {
     this.columnResizeCursorDelay = PlutoGridSettings.columnResizeCursorDelay,
     this.columnResizeIndicatorHoverDelay =
         PlutoGridSettings.columnResizeIndicatorHoverDelay,
+    this.columnResizeRequiresDwell = false,
     this.columnAscendingIcon,
     this.columnDescendingIcon,
     this.rowGroupExpandedIcon = Icons.keyboard_arrow_down,
@@ -407,6 +424,7 @@ class PlutoGridStyleConfig {
     this.columnResizeCursorDelay = PlutoGridSettings.columnResizeCursorDelay,
     this.columnResizeIndicatorHoverDelay =
         PlutoGridSettings.columnResizeIndicatorHoverDelay,
+    this.columnResizeRequiresDwell = false,
     this.columnAscendingIcon,
     this.columnDescendingIcon,
     this.rowGroupExpandedIcon = Icons.keyboard_arrow_down,
@@ -658,6 +676,14 @@ class PlutoGridStyleConfig {
   /// unresponsive.
   final Duration columnResizeIndicatorHoverDelay;
 
+  /// Whether a mouse resizes only after resting on a boundary for
+  /// [columnResizeCursorDelay], when the resize cursor appears.
+  ///
+  /// Until then a press on the boundary reaches the cells, and the dwell
+  /// starts again while the grid scrolls, so boundaries that slide under a
+  /// resting pointer do not become resize targets. Touch resizes at once.
+  final bool columnResizeRequiresDwell;
+
   /// Ascending icon when sorting a column.
   ///
   /// If no value is specified, the default icon is set.
@@ -752,6 +778,7 @@ class PlutoGridStyleConfig {
     Duration? columnResizeIndicatorAnimationDuration,
     Duration? columnResizeCursorDelay,
     Duration? columnResizeIndicatorHoverDelay,
+    bool? columnResizeRequiresDwell,
     PlutoOptional<Icon?>? columnAscendingIcon,
     PlutoOptional<Icon?>? columnDescendingIcon,
     IconData? rowGroupExpandedIcon,
@@ -839,6 +866,8 @@ class PlutoGridStyleConfig {
       columnResizeIndicatorHoverDelay:
           columnResizeIndicatorHoverDelay ??
           this.columnResizeIndicatorHoverDelay,
+      columnResizeRequiresDwell:
+          columnResizeRequiresDwell ?? this.columnResizeRequiresDwell,
       columnAscendingIcon: columnAscendingIcon == null
           ? this.columnAscendingIcon
           : columnAscendingIcon.value,
@@ -920,6 +949,7 @@ class PlutoGridStyleConfig {
             columnResizeCursorDelay == other.columnResizeCursorDelay &&
             columnResizeIndicatorHoverDelay ==
                 other.columnResizeIndicatorHoverDelay &&
+            columnResizeRequiresDwell == other.columnResizeRequiresDwell &&
             columnAscendingIcon == other.columnAscendingIcon &&
             columnDescendingIcon == other.columnDescendingIcon &&
             rowGroupExpandedIcon == other.rowGroupExpandedIcon &&
@@ -985,6 +1015,7 @@ class PlutoGridStyleConfig {
     columnResizeIndicatorAnimationDuration,
     columnResizeCursorDelay,
     columnResizeIndicatorHoverDelay,
+    columnResizeRequiresDwell,
     columnAscendingIcon,
     columnDescendingIcon,
     rowGroupExpandedIcon,

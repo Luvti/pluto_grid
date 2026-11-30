@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart'
     show
         EagerGestureRecognizer,
         GestureBinding,
+        PointerDeviceKind,
         PointerScrollEvent,
         PointerSignalEvent,
         computePanSlop,
@@ -12,6 +13,7 @@ import 'package:flutter/gestures.dart'
         kDoubleTapSlop,
         kDoubleTapTimeout,
         kPrimaryButton;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:material_ui/material_ui.dart';
 import 'package:pluto_grid_plus/pluto_grid_plus.dart';
 
@@ -174,6 +176,11 @@ class _PlutoColumnResizeHandleState extends State<PlutoColumnResizeHandle> {
 
   bool _isPrimaryPointer = false;
 
+  /// Whether the pointer that went down may resize. A mouse must rest on the
+  /// boundary until the resize cursor shows; touch has no hover and resizes
+  /// at once.
+  bool _isArmed = false;
+
   double _dragSlopSquared = 0;
 
   Timer? _hoverDelayTimer;
@@ -215,22 +222,68 @@ class _PlutoColumnResizeHandleState extends State<PlutoColumnResizeHandle> {
     if (indicatorDelay <= Duration.zero) {
       _setHovered(true);
     } else {
-      _hoverDelayTimer = Timer(indicatorDelay, () {
-        if (mounted && _isPointerInside) {
-          _setHovered(true);
-        }
-      });
+      _scheduleHover(indicatorDelay);
     }
 
     if (cursorDelay <= Duration.zero) {
       _setResizeCursorVisible(true);
     } else {
-      _cursorDelayTimer = Timer(cursorDelay, () {
-        if (mounted && _isPointerInside) {
-          _setResizeCursorVisible(true);
-        }
-      });
+      _scheduleCursor(cursorDelay);
     }
+  }
+
+  /// Whether the grid scrolls right now. A boundary that slides under a
+  /// resting pointer must not turn into a resize target mid-scroll.
+  bool get _isGridScrolling {
+    final PlutoGridScrollController scroll = widget.stateManager.scroll;
+    for (final ScrollController? controller in <ScrollController?>[
+      scroll.bodyRowsHorizontal,
+      scroll.bodyRowsVertical,
+    ]) {
+      if (controller != null &&
+          controller.hasClients &&
+          controller.position.isScrollingNotifier.value) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Runs [onDwell] once the pointer has rested on this boundary for [delay].
+  /// With [PlutoGridStyleConfig.columnResizeRequiresDwell], scrolling or a
+  /// boundary that moved under the pointer (wheel ticks do not keep the
+  /// scroll activity running) starts the dwell again.
+  Timer _dwell(Duration delay, VoidCallback onDwell, void Function() restart) {
+    final double? startX = _resolveGlobalBoundaryX();
+    return Timer(delay, () {
+      if (!mounted || !_isPointerInside) {
+        return;
+      }
+      if (widget.stateManager.style.columnResizeRequiresDwell &&
+          (_isGridScrolling || _resolveGlobalBoundaryX() != startX)) {
+        restart();
+        return;
+      }
+      onDwell();
+    });
+  }
+
+  void _scheduleHover(Duration delay) {
+    _hoverDelayTimer?.cancel();
+    _hoverDelayTimer = _dwell(
+      delay,
+      () => _setHovered(true),
+      () => _scheduleHover(delay),
+    );
+  }
+
+  void _scheduleCursor(Duration delay) {
+    _cursorDelayTimer?.cancel();
+    _cursorDelayTimer = _dwell(
+      delay,
+      () => _setResizeCursorVisible(true),
+      () => _scheduleCursor(delay),
+    );
   }
 
   void _handleExit() {
@@ -252,6 +305,17 @@ class _PlutoColumnResizeHandleState extends State<PlutoColumnResizeHandle> {
   }
 
   void _handlePointerDown(PointerDownEvent event) {
+    // A mouse that has not rested on the boundary yet passes the press on to
+    // the cells, so a click or a drag that starts on a boundary is not taken
+    // for a resize.
+    _isArmed =
+        !widget.stateManager.style.columnResizeRequiresDwell ||
+        event.kind != PointerDeviceKind.mouse ||
+        _showResizeCursor ||
+        _isDragging;
+    if (!_isArmed) {
+      return;
+    }
     _columnRightPosition = event.position;
     _isPointMoving = false;
     _isPrimaryPointer = event.buttons & kPrimaryButton != 0;
@@ -263,6 +327,9 @@ class _PlutoColumnResizeHandleState extends State<PlutoColumnResizeHandle> {
   }
 
   void _handlePointerMove(PointerMoveEvent event) {
+    if (!_isArmed) {
+      return;
+    }
     _isPointMoving |=
         (_columnRightPosition - event.position).distanceSquared >
         _dragSlopSquared;
@@ -298,6 +365,16 @@ class _PlutoColumnResizeHandleState extends State<PlutoColumnResizeHandle> {
     if (!widget.forwardVerticalScroll || event is! PointerScrollEvent) {
       return;
     }
+    // Shift+wheel and sideways wheels scroll horizontally; leave them to the
+    // body's horizontal scroll view instead of turning them vertical.
+    final bool flipsAxes =
+        event.kind == PointerDeviceKind.mouse &&
+        HardwareKeyboard.instance.logicalKeysPressed.any(
+          ScrollConfiguration.of(context).pointerAxisModifiers.contains,
+        );
+    if (flipsAxes || event.scrollDelta.dx.abs() > event.scrollDelta.dy.abs()) {
+      return;
+    }
     final ScrollController? verticalScroll =
         widget.stateManager.scroll.bodyRowsVertical;
     if (verticalScroll?.hasClients != true || event.scrollDelta.dy == 0) {
@@ -317,6 +394,10 @@ class _PlutoColumnResizeHandleState extends State<PlutoColumnResizeHandle> {
   }
 
   void _handlePointerUp(PointerUpEvent event) {
+    if (!_isArmed) {
+      return;
+    }
+    _isArmed = false;
     final bool wasPointMoving = _isPointMoving;
 
     if (_isPointMoving) {
@@ -332,6 +413,7 @@ class _PlutoColumnResizeHandleState extends State<PlutoColumnResizeHandle> {
   }
 
   void _handlePointerCancel(PointerCancelEvent event) {
+    _isArmed = false;
     _isPrimaryPointer = false;
     _finishDragging();
   }
@@ -536,13 +618,18 @@ class _PlutoColumnResizeHandleState extends State<PlutoColumnResizeHandle> {
       // trigger an action in its renderer. Raw resize events still reach us.
       handle = RawGestureDetector(
         behavior: HitTestBehavior.translucent,
-        gestures: <Type, GestureRecognizerFactory>{
-          EagerGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
-                EagerGestureRecognizer.new,
-                (_) {},
-              ),
-        },
+        // Until the pointer has rested on the boundary, presses reach the cells.
+        gestures:
+            !widget.stateManager.style.columnResizeRequiresDwell ||
+                _showResizeCursor ||
+                _isDragging
+            ? <Type, GestureRecognizerFactory>{
+                EagerGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      EagerGestureRecognizer
+                    >(EagerGestureRecognizer.new, (_) {}),
+              }
+            : const <Type, GestureRecognizerFactory>{},
         child: handle,
       );
     }

@@ -802,11 +802,17 @@ class PlutoGridState extends PlutoStateWithChange<PlutoGrid> {
                   if (showLeftFrozen) ...<Widget>[
                     LayoutId(
                       id: _StackName.leftFrozenColumns,
-                      child: PlutoLeftFrozenColumns(_stateManager),
+                      child: PlutoHorizontalScrollForwarder(
+                        stateManager: _stateManager,
+                        child: PlutoLeftFrozenColumns(_stateManager),
+                      ),
                     ),
                     LayoutId(
                       id: _StackName.leftFrozenRows,
-                      child: PlutoLeftFrozenRows(_stateManager),
+                      child: PlutoHorizontalScrollForwarder(
+                        stateManager: _stateManager,
+                        child: PlutoLeftFrozenRows(_stateManager),
+                      ),
                     ),
                     LayoutId(
                       id: _StackName.leftFrozenDivider,
@@ -819,7 +825,10 @@ class PlutoGridState extends PlutoStateWithChange<PlutoGrid> {
                     if (showColumnFooter)
                       LayoutId(
                         id: _StackName.leftFrozenColumnFooters,
-                        child: PlutoLeftFrozenColumnsFooter(stateManager),
+                        child: PlutoHorizontalScrollForwarder(
+                          stateManager: _stateManager,
+                          child: PlutoLeftFrozenColumnsFooter(stateManager),
+                        ),
                       ),
                   ],
 
@@ -827,11 +836,17 @@ class PlutoGridState extends PlutoStateWithChange<PlutoGrid> {
                   if (showRightFrozen) ...<Widget>[
                     LayoutId(
                       id: _StackName.rightFrozenColumns,
-                      child: PlutoRightFrozenColumns(_stateManager),
+                      child: PlutoHorizontalScrollForwarder(
+                        stateManager: _stateManager,
+                        child: PlutoRightFrozenColumns(_stateManager),
+                      ),
                     ),
                     LayoutId(
                       id: _StackName.rightFrozenRows,
-                      child: PlutoRightFrozenRows(_stateManager),
+                      child: PlutoHorizontalScrollForwarder(
+                        stateManager: _stateManager,
+                        child: PlutoRightFrozenRows(_stateManager),
+                      ),
                     ),
                     LayoutId(
                       id: _StackName.rightFrozenDivider,
@@ -845,7 +860,10 @@ class PlutoGridState extends PlutoStateWithChange<PlutoGrid> {
                     if (showColumnFooter)
                       LayoutId(
                         id: _StackName.rightFrozenColumnFooters,
-                        child: PlutoRightFrozenColumnsFooter(stateManager),
+                        child: PlutoHorizontalScrollForwarder(
+                          stateManager: _stateManager,
+                          child: PlutoRightFrozenColumnsFooter(stateManager),
+                        ),
                       ),
                   ],
 

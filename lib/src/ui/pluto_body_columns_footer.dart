@@ -84,6 +84,7 @@ class PlutoBodyColumnsFooterState
         ),
         scrollController: _scroll,
         initialViewportDimension: MediaQuery.sizeOf(context).width,
+        cacheExtent: stateManager.configuration.columnCacheExtent,
         children: _columns.map(_makeFooter).toList(growable: false),
       ),
     );
