@@ -3,7 +3,7 @@
 ### Migrating to 9.0.0
 
 This release uses the standalone `material_ui` package and requires Flutter
-3.47 or newer and Dart 3.13 or newer. Add `material_ui: ^1.6.0` to your app's
+3.50 or newer and Dart 3.14 or newer. Add `material_ui: ^1.6.0` to your app's
 dependencies and replace `package:flutter/material.dart` imports with
 `package:material_ui/material_ui.dart` wherever you use PlutoGrid's Material
 types, including `PopupMenuEntry` and `PopupMenuItem` in custom column menus.
