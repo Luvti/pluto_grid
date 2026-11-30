@@ -62,11 +62,29 @@ abstract class PlutoStateWithChange<T extends PlutoStatefulWidget>
     _initialized = true;
   }
 
+  /// Runs after [initState] and before every build that follows a dependency
+  /// change. That build shows the values [updateState] has read, so they no
+  /// longer count as a pending change.
+  ///
+  /// Without this, the first [update] in [initState] (old value `null`) left
+  /// the widget marked as changed, and every newly mounted row and cell
+  /// rebuilt on the next unrelated grid event, such as checking one row
+  /// after a scroll.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    _changed = false;
+  }
+
   @override
   void didUpdateWidget(covariant T oldWidget) {
     super.didUpdateWidget(oldWidget);
 
     updateState(PlutoNotifierEventForceUpdate.instance);
+
+    // The build that follows shows these values.
+    _changed = false;
   }
 
   @override
