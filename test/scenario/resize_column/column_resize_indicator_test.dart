@@ -159,9 +159,9 @@ void main() {
         );
 
         List<Finder> rowSections(int rowIdx) => <Finder>[
-          find.byKey(ValueKey<String>('left_frozen_row_${rows[rowIdx].key}')),
-          find.byKey(ValueKey<String>('body_row_${rows[rowIdx].key}')),
-          find.byKey(ValueKey<String>('right_frozen_row_${rows[rowIdx].key}')),
+          find.byKey(PlutoLeftFrozenRows.rowKeyOf(rows[rowIdx])),
+          find.byKey(PlutoBodyRows.rowKeyOf(rows[rowIdx])),
+          find.byKey(PlutoRightFrozenRows.rowKeyOf(rows[rowIdx])),
         ];
         final List<Finder> firstSections = rowSections(0);
         final List<Finder> secondSections = rowSections(1);
@@ -253,11 +253,9 @@ void main() {
           );
 
           final Finder firstRow = find.byKey(
-            ValueKey<String>('body_row_${rows.first.key}'),
+            PlutoBodyRows.rowKeyOf(rows.first),
           );
-          final Finder secondRow = find.byKey(
-            ValueKey<String>('body_row_${rows[1].key}'),
-          );
+          final Finder secondRow = find.byKey(PlutoBodyRows.rowKeyOf(rows[1]));
           final Rect handleRect = tester.getRect(
             find.byKey(const ValueKey<String>('body_resize_handle_column0')),
           );
@@ -351,13 +349,12 @@ void main() {
         }
         await buildGrid(tester, enableRowHoverColor: true);
 
-        final String rowPrefix = isStart ? 'left' : 'right';
-        final Finder firstRow = find.byKey(
-          ValueKey<String>('${rowPrefix}_frozen_row_${rows.first.key}'),
-        );
-        final Finder secondRow = find.byKey(
-          ValueKey<String>('${rowPrefix}_frozen_row_${rows[1].key}'),
-        );
+        final ValueKey<(String, Key)> Function(PlutoRow<dynamic>) rowKeyOf =
+            isStart
+            ? PlutoLeftFrozenRows.rowKeyOf
+            : PlutoRightFrozenRows.rowKeyOf;
+        final Finder firstRow = find.byKey(rowKeyOf(rows.first));
+        final Finder secondRow = find.byKey(rowKeyOf(rows[1]));
         final Rect handleRect = tester.getRect(
           find.byKey(
             ValueKey<String>('body_resize_handle_${frozenColumns.first.field}'),
@@ -436,9 +433,7 @@ void main() {
       final Finder handle = find.byKey(
         const ValueKey<String>('body_resize_handle_column0'),
       );
-      final Finder firstRow = find.byKey(
-        ValueKey<String>('body_row_${rows.first.key}'),
-      );
+      final Finder firstRow = find.byKey(PlutoBodyRows.rowKeyOf(rows.first));
       Offset boundary() => Offset(
         tester.getCenter(handle).dx,
         tester.getCenter(firstRow).dy,

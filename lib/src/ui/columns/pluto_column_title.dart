@@ -434,8 +434,9 @@ class _SortableWidget extends StatelessWidget {
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
               key: const ValueKey('ColumnTitleSortableGesture'),
+              // A double-tap handler makes every tap wait out the double-tap
+              // timeout (~300 ms) and merges two quick taps into one toggle.
               onTap: _onTap,
-              onDoubleTap: _onTap,
               child: child,
             ),
           )
