@@ -290,7 +290,10 @@ class PlutoColumnTypeText extends PlutoColumnType {
 
   @override
   int compare(dynamic a, dynamic b) {
-    return _compareWithNull(a, b, () => a.toString().compareTo(b.toString()));
+    if (a == null || b == null) {
+      return _compareNulls(a, b);
+    }
+    return a.toString().compareTo(b.toString());
   }
 
   @override
@@ -315,7 +318,10 @@ class PlutoColumnTypeBool extends PlutoColumnType {
 
   @override
   int compare(dynamic a, dynamic b) {
-    return _compareWithNull(a, b, () => a.toString().compareTo(b.toString()));
+    if (a == null || b == null) {
+      return _compareNulls(a, b);
+    }
+    return a.toString().compareTo(b.toString());
   }
 
   @override
@@ -503,9 +509,10 @@ class PlutoColumnTypeSelect
 
   @override
   int compare(dynamic a, dynamic b) {
-    return _compareWithNull(a, b, () {
-      return items.indexOf(a).compareTo(items.indexOf(b));
-    });
+    if (a == null || b == null) {
+      return _compareNulls(a, b);
+    }
+    return items.indexOf(a).compareTo(items.indexOf(b));
   }
 
   @override
@@ -559,6 +566,12 @@ class PlutoColumnTypeDate
   @override
   final intl.DateFormat headerDateFormat;
 
+  /// Dates repeat across the rows of a table (seven dates for 10k keywords):
+  /// each text is parsed and each date formatted once, and equal cells share
+  /// the resulting DateTime and String.
+  final _Memo<String, Object> _compareDates = _Memo<String, Object>();
+  final _Memo<Object, String> _formattedDates = _Memo<Object, String>();
+
   @override
   bool isValid(dynamic value) {
     if (value == null) {
@@ -587,11 +600,30 @@ class PlutoColumnTypeDate
 
   @override
   int compare(dynamic a, dynamic b) {
-    return _compareWithNull(a, b, () => a.toString().compareTo(b.toString()));
+    if (a == null || b == null) {
+      return _compareNulls(a, b);
+    }
+    // Sort values are dates: compare them without formatting both as text.
+    return a is DateTime && b is DateTime
+        ? a.compareTo(b)
+        : a.toString().compareTo(b.toString());
   }
 
   @override
   dynamic makeCompareValue(dynamic v) {
+    if (v is! String) {
+      return _compareValue(v);
+    }
+    final Object? cached = _compareDates[v];
+    if (cached != null) {
+      return identical(cached, _Memo.none) ? null : cached;
+    }
+    final DateTime? date = _compareValue(v);
+    _compareDates.store(v, date ?? _Memo.none);
+    return date;
+  }
+
+  DateTime? _compareValue(dynamic v) {
     DateTime? dateFormatValue;
 
     try {
@@ -614,6 +646,14 @@ class PlutoColumnTypeDate
 
   @override
   String applyFormat(dynamic value) {
+    if (value is! String && value is! DateTime) {
+      return _format(value);
+    }
+    return _formattedDates[value as Object] ??
+        _formattedDates.store(value, _format(value));
+  }
+
+  String _format(dynamic value) {
     if (value == null || value.toString().isEmpty) {
       return '';
     }
@@ -626,7 +666,8 @@ class PlutoColumnTypeDate
       return '';
     }
 
-    return dateFormat.format(DateTime.parse(value.toString()));
+    // Parsing the text again gave back the same date.
+    return dateFormat.format(parseValue);
   }
 }
 
@@ -652,7 +693,10 @@ class PlutoColumnTypeTime
 
   @override
   int compare(dynamic a, dynamic b) {
-    return _compareWithNull(a, b, () => a.toString().compareTo(b.toString()));
+    if (a == null || b == null) {
+      return _compareNulls(a, b);
+    }
+    return a.toString().compareTo(b.toString());
   }
 
   @override
@@ -695,6 +739,37 @@ abstract class PlutoColumnTypeHasPopupIcon {
 mixin PlutoColumnTypeWithNumberFormat {
   intl.NumberFormat get numberFormat;
 
+  /// Table numbers repeat (ranks, counts): each one is formatted and each
+  /// formatted text parsed once, and equal cells share the result.
+  final _Memo<int, String> _formattedInts = _Memo<int, String>();
+  final _Memo<double, String> _formattedDoubles = _Memo<double, String>();
+  final _Memo<String, num> _parsedNumbers = _Memo<String, num>();
+  final _Memo<int, num> _shownInts = _Memo<int, num>();
+  final _Memo<double, num> _shownDoubles = _Memo<double, num>();
+
+  /// [value] as the column shows it: [applyFormat] read back by [toNumber]
+  /// (a `#,###` column shows 1.4 as 1).
+  num formattedNumber(num value) {
+    if (value is int) {
+      return _shownInts[value] ??
+          _shownInts.store(value, toNumber(applyFormat(value)));
+    }
+    final double number = value.toDouble();
+    if (_Memo.isPlain(number)) {
+      return _shownDoubles[number] ??
+          _shownDoubles.store(number, toNumber(applyFormat(number)));
+    }
+    return toNumber(applyFormat(value));
+  }
+
+  /// Whether [toNumber] reads [value]'s own text back as [value]: always for an
+  /// int, for a double written without an exponent when the decimal separator
+  /// is a dot.
+  bool readsBackAsItself(num value) => PlutoColumnTypeNumberText.readsBack(
+    value,
+    numberFormat.symbols.DECIMAL_SEP,
+  );
+
   bool get negative;
 
   int get decimalPoint;
@@ -718,27 +793,44 @@ mixin PlutoColumnTypeWithNumberFormat {
   }
 
   int compare(dynamic a, dynamic b) {
-    return _compareWithNull(
-      a,
-      b,
-      () => (a is num ? a : toNumber(a.toString())).compareTo(
-        b is num ? b : toNumber(b.toString()),
-      ),
+    if (a == null || b == null) {
+      return _compareNulls(a, b);
+    }
+    return (a is num ? a : toNumber(a.toString())).compareTo(
+      b is num ? b : toNumber(b.toString()),
     );
   }
 
   dynamic makeCompareValue(dynamic v) {
-    return v.runtimeType != num
-        ? num.tryParse(v.toString()) ?? defaultValue
-        : v;
+    // A number is its own comparison value; parsing its string gives it back.
+    if (v is num) {
+      return v;
+    }
+    return num.tryParse(v.toString()) ?? defaultValue;
   }
 
   String applyFormat(dynamic value) {
-    num? number =
-        num.tryParse(
-          value.toString().replaceAll(numberFormat.symbols.DECIMAL_SEP, '.'),
-        ) ??
-        defaultValue;
+    if (value is int) {
+      return _formattedInts[value] ??
+          _formattedInts.store(value, _formatNumber(value));
+    }
+    if (value is double && _Memo.isPlain(value)) {
+      return _formattedDoubles[value] ??
+          _formattedDoubles.store(value, _formatNumber(value));
+    }
+    return _formatNumber(value);
+  }
+
+  String _formatNumber(dynamic value) {
+    num? number = value is num
+        ? value
+        : num.tryParse(
+                value.toString().replaceAll(
+                  numberFormat.symbols.DECIMAL_SEP,
+                  '.',
+                ),
+              ) ??
+              defaultValue;
 
     if (number != null && negative == false && number < 0) {
       number = defaultValue;
@@ -754,16 +846,24 @@ mixin PlutoColumnTypeWithNumberFormat {
     if (formatted == null || formatted.isEmpty) {
       return defaultValue;
     }
+    return _parsedNumbers[formatted] ??
+        _parsedNumbers.store(formatted, _parseNumber(formatted));
+  }
+
+  num _parseNumber(String formatted) {
     String match = '0-9\\-${numberFormat.symbols.DECIMAL_SEP}';
 
     if (negative) {
       match += numberFormat.symbols.MINUS_SIGN;
     }
 
+    final RegExp other = _NonNumericPattern.of(match);
     // ignore: parameter_assignments
-    formatted = formatted
-        .replaceAll(RegExp('[^$match]'), '')
-        .replaceFirst(numberFormat.symbols.DECIMAL_SEP, '.');
+    formatted =
+        (other.hasMatch(formatted)
+                ? formatted.replaceAll(other, '')
+                : formatted)
+            .replaceFirst(numberFormat.symbols.DECIMAL_SEP, '.');
 
     final num formattedNumber = num.tryParse(formatted) ?? defaultValue;
 
@@ -781,20 +881,126 @@ mixin PlutoColumnTypeWithNumberFormat {
   }
 }
 
-int _compareWithNull(dynamic a, dynamic b, int Function() resolve) {
-  if (a == null || b == null) {
-    return a == b
-        ? 0
-        : a == null
-        ? -1
-        : 1;
+/// Conversion results of one column type by value.
+///
+/// Holds up to [_maxEntries] values. A column whose values barely repeat
+/// would only pay map lookups and inserts, so when a full memo saw few hits
+/// the next [_bypassCalls] conversions skip it.
+class _Memo<K extends Object, V extends Object> {
+  static const int _maxEntries = 1024;
+  static const int _minHits = _maxEntries ~/ 4;
+  static const int _bypassCalls = _maxEntries * 16;
+
+  /// Stored for a conversion whose result is null.
+  static final Object none = Object();
+
+  final Map<K, V> _values = <K, V>{};
+  int _hits = 0;
+  int _bypass = 0;
+  bool _skipStore = false;
+
+  V? operator [](K key) {
+    if (_bypass > 0) {
+      _bypass--;
+      _skipStore = true;
+      return null;
+    }
+    _skipStore = false;
+    final V? cached = _values[key];
+    if (cached != null) {
+      _hits++;
+    }
+    return cached;
   }
 
-  return resolve();
+  /// Stores the conversion of the key looked up last and returns it.
+  V store(K key, V value) {
+    if (_skipStore) {
+      return value;
+    }
+    if (_values.length >= _maxEntries) {
+      if (_hits < _minHits) {
+        _bypass = _bypassCalls;
+      }
+      _values.clear();
+      _hits = 0;
+    }
+    return _values[key] = value;
+  }
+
+  /// Whether [value] can be a key: NaN equals nothing, and -0.0 equals 0 but
+  /// formats differently.
+  static bool isPlain(double value) =>
+      value.isFinite && !(value == 0 && value.isNegative);
+}
+
+/// How number columns read a number's own text (`toString`) back.
+class PlutoColumnTypeNumberText {
+  /// Whether [value]'s text, read by a number column whose decimal separator
+  /// is [decimalSeparator], gives [value] back.
+  ///
+  /// Number columns drop every character but digits, minus signs and their
+  /// decimal separator. An int's text keeps all of them; a double's text does
+  /// with a dot separator and without an exponent (1e-6 <= |value| < 1e21).
+  static bool readsBack(num value, String decimalSeparator) {
+    if (value is int) {
+      return true;
+    }
+    final double number = value.toDouble();
+    if (!number.isFinite || decimalSeparator != '.') {
+      return false;
+    }
+    final double magnitude = number.abs();
+    return number == 0 || (magnitude >= 1e-6 && magnitude < 1e21);
+  }
+}
+
+/// Compiled patterns of characters a number column drops before parsing.
+///
+/// `toNumber` runs for every formatted cell and every compared filter value; a
+/// column type has one pattern, so compiling it once per call was the cost.
+class _NonNumericPattern {
+  static final Map<String, RegExp> _patterns = <String, RegExp>{};
+
+  static RegExp of(String allowed) =>
+      _patterns.putIfAbsent(allowed, () => RegExp('[^$allowed]'));
+}
+
+/// Order of two values when at least one is null: nulls first.
+///
+/// Sorting compares millions of pairs; the comparisons check for null inline
+/// instead of passing a closure here for every pair.
+int _compareNulls(dynamic a, dynamic b) {
+  return a == b
+      ? 0
+      : a == null
+      ? -1
+      : 1;
 }
 
 mixin PlutoColumnTypeWithDoubleFormat {
   intl.NumberFormat get numberFormat;
+
+  /// See [PlutoColumnTypeWithNumberFormat]: repeated values convert once.
+  final _Memo<double, String> _formattedDoubles = _Memo<double, String>();
+  final _Memo<String, double> _parsedDoubles = _Memo<String, double>();
+  final _Memo<double, double> _shownDoubles = _Memo<double, double>();
+
+  /// [value] as the column shows it: [applyFormat] read back by [toDouble].
+  double formattedDouble(num value) {
+    final double number = value.toDouble();
+    if (_Memo.isPlain(number)) {
+      return _shownDoubles[number] ??
+          _shownDoubles.store(number, toDouble(applyFormat(number)));
+    }
+    return toDouble(applyFormat(value));
+  }
+
+  /// Whether [toDouble] reads [value]'s own text back as [value].
+  bool readsBackAsItself(num value) => PlutoColumnTypeNumberText.readsBack(
+    value,
+    numberFormat.symbols.DECIMAL_SEP,
+  );
 
   bool get negative;
 
@@ -819,12 +1025,11 @@ mixin PlutoColumnTypeWithDoubleFormat {
   }
 
   int compare(dynamic a, dynamic b) {
-    return _compareWithNull(
-      a,
-      b,
-      () => (a is double ? a : toDouble(a.toString())).compareTo(
-        b is double ? b : toDouble(b.toString()),
-      ),
+    if (a == null || b == null) {
+      return _compareNulls(a, b);
+    }
+    return (a is double ? a : toDouble(a.toString())).compareTo(
+      b is double ? b : toDouble(b.toString()),
     );
   }
 
@@ -835,11 +1040,26 @@ mixin PlutoColumnTypeWithDoubleFormat {
   }
 
   String applyFormat(dynamic value) {
-    double number =
-        double.tryParse(
-          value.toString().replaceAll(numberFormat.symbols.DECIMAL_SEP, '.'),
-        ) ??
-        defaultValue;
+    if (value is num) {
+      final double number = value.toDouble();
+      if (_Memo.isPlain(number)) {
+        return _formattedDoubles[number] ??
+            _formattedDoubles.store(number, _formatDouble(number));
+      }
+    }
+    return _formatDouble(value);
+  }
+
+  String _formatDouble(dynamic value) {
+    double number = value is num
+        ? value.toDouble()
+        : double.tryParse(
+                value.toString().replaceAll(
+                  numberFormat.symbols.DECIMAL_SEP,
+                  '.',
+                ),
+              ) ??
+              defaultValue;
 
     if (negative == false && number < 0) {
       number = defaultValue;
@@ -850,16 +1070,24 @@ mixin PlutoColumnTypeWithDoubleFormat {
 
   /// Convert [String] converted to [applyFormat] to [number].
   double toDouble(String formatted) {
+    return _parsedDoubles[formatted] ??
+        _parsedDoubles.store(formatted, _parseDouble(formatted));
+  }
+
+  double _parseDouble(String formatted) {
     String match = '0-9\\-${numberFormat.symbols.DECIMAL_SEP}';
 
     if (negative) {
       match += numberFormat.symbols.MINUS_SIGN;
     }
 
+    final RegExp other = _NonNumericPattern.of(match);
     // ignore: parameter_assignments
-    formatted = formatted
-        .replaceAll(RegExp('[^$match]'), '')
-        .replaceFirst(numberFormat.symbols.DECIMAL_SEP, '.');
+    formatted =
+        (other.hasMatch(formatted)
+                ? formatted.replaceAll(other, '')
+                : formatted)
+            .replaceFirst(numberFormat.symbols.DECIMAL_SEP, '.');
 
     final double formattedNumber = double.tryParse(formatted) ?? defaultValue;
 
