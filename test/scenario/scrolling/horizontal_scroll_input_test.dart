@@ -281,5 +281,27 @@ void main() {
       expect(find.text('column5 value 0'), findsOneWidget);
       expect(find.text('column9 value 0'), findsNothing);
     });
+
+    desktopTestWidgets(
+      'rows mounted while scrolling vertically build the cache once they settle',
+      (WidgetTester tester) async {
+        await buildGrid(tester, columnCacheExtent: 1);
+        final ScrollController vertical = stateManager.scroll.bodyRowsVertical!;
+
+        vertical.jumpTo(vertical.position.maxScrollExtent);
+        await tester.pump();
+
+        expect(find.text('column1 value 39'), findsOneWidget);
+        expect(find.text('column5 value 39'), findsNothing);
+        expect(stateManager.scroll.verticalScrollSettled.value, isFalse);
+
+        for (int i = 0; i < PlutoGridSettings.columnCacheSettleFrames; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+
+        expect(stateManager.scroll.verticalScrollSettled.value, isTrue);
+        expect(find.text('column5 value 39'), findsOneWidget);
+      },
+    );
   });
 }

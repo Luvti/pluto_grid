@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pluto_grid_plus/pluto_grid_plus.dart';
 
@@ -67,15 +68,55 @@ class PlutoBodyRowsState extends PlutoStateWithChange<PlutoBodyRows> {
 
     stateManager.scroll.setBodyRowsHorizontal(_horizontalScroll);
 
-    _verticalScroll = stateManager.scroll.vertical!.addAndGet();
+    _verticalScroll = stateManager.scroll.vertical!.addAndGet()
+      ..addListener(_handleVerticalScroll);
 
     stateManager.scroll.setBodyRowsVertical(_verticalScroll);
 
     updateState(PlutoNotifierEventForceUpdate.instance);
   }
 
+  /// Frames counted since the last vertical movement.
+  int _settleFrames = 0;
+
+  int? _settleCallbackId;
+
+  /// Marks the rows as scrolling and counts frames until they rest for
+  /// [PlutoGridSettings.columnCacheSettleFrames]. Counting frames instead of
+  /// time keeps no timer alive once the grid is gone.
+  void _handleVerticalScroll() {
+    if (stateManager.configuration.columnCacheExtent <= 0) {
+      return;
+    }
+    stateManager.scroll.setVerticalScrollSettled(false);
+    _settleFrames = 0;
+    _settleCallbackId ??= SchedulerBinding.instance.scheduleFrameCallback(
+      _countSettleFrame,
+    );
+  }
+
+  void _countSettleFrame(Duration _) {
+    _settleCallbackId = null;
+    if (!mounted) {
+      return;
+    }
+    _settleFrames += 1;
+    if (_settleFrames < PlutoGridSettings.columnCacheSettleFrames) {
+      _settleCallbackId = SchedulerBinding.instance.scheduleFrameCallback(
+        _countSettleFrame,
+      );
+      return;
+    }
+    stateManager.scroll.setVerticalScrollSettled(true);
+  }
+
   @override
   void dispose() {
+    final int? settleCallbackId = _settleCallbackId;
+    if (settleCallbackId != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(settleCallbackId);
+    }
+    _verticalScroll.removeListener(_handleVerticalScroll);
     _verticalScroll.dispose();
 
     _horizontalScroll.dispose();

@@ -94,10 +94,12 @@ class PlutoGridConfiguration {
   ///
   /// Rows build only the columns in this range, and each row rebuilds when
   /// the range starts or ends in another column. At `0` that happens every
-  /// time a column scrolls into view. A wider range costs more cells per row
-  /// while scrolling vertically and saves those rebuilds while scrolling
-  /// horizontally; a table up to `1 + 2 * columnCacheExtent` viewports wide
-  /// builds all its columns once.
+  /// time a column scrolls into view; a table up to
+  /// `1 + 2 * columnCacheExtent` viewports wide builds all its columns once.
+  /// Rows mounted while the body scrolls vertically build only their visible
+  /// columns and add the rest once the rows settle
+  /// ([PlutoGridScrollController.verticalScrollSettled]), so the range does
+  /// not slow vertical scrolling down.
   final double columnCacheExtent;
 
   const PlutoGridConfiguration({

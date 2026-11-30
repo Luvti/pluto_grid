@@ -39,6 +39,10 @@ abstract class PlutoGridSettings {
   /// are still easy to acquire with a mouse or trackpad.
   static const double columnResizeHandleWidth = 12.0;
 
+  /// Frames without vertical movement after which the rows count as settled
+  /// and build the columns of [PlutoGridConfiguration.columnCacheExtent].
+  static const int columnCacheSettleFrames = 12;
+
   /// Visible divider width while a column boundary is hovered or dragged.
   static const double columnResizeHandleActiveWidth = 3.0;
 

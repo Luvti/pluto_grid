@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:pluto_grid_plus/pluto_grid_plus.dart';
 
@@ -464,6 +465,7 @@ class PlutoGridStateManager extends PlutoGridStateChangeNotifier {
     scroll.setBodyRowsVertical(null);
     scroll.horizontal = null;
     scroll.vertical = null;
+    scroll.dispose();
 
     // Clear TextEditingController reference to prevent leaks
     setTextEditingController(null);
@@ -517,6 +519,31 @@ class PlutoGridScrollController {
 
   void setBodyRowsVertical(ScrollController? scrollController) {
     _bodyRowsVertical = scrollController;
+  }
+
+  /// Whether the body rows rest vertically. Rows mounted while they scroll
+  /// build only their visible columns and add the columns of
+  /// [PlutoGridConfiguration.columnCacheExtent] once the rows settle, so the
+  /// cache does not slow vertical scrolling down.
+  ValueListenable<bool> get verticalScrollSettled => _verticalScrollSettled;
+
+  final ValueNotifier<bool> _verticalScrollSettled = ValueNotifier<bool>(true);
+
+  void setVerticalScrollSettled(bool value) {
+    if (_disposed) {
+      return;
+    }
+    _verticalScrollSettled.value = value;
+  }
+
+  bool _disposed = false;
+
+  void dispose() {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    _verticalScrollSettled.dispose();
   }
 }
 

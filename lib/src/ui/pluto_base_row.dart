@@ -171,6 +171,7 @@ class PlutoBaseRow extends StatelessWidget {
               scrollController: stateManager.scroll.bodyRowsHorizontal!,
               initialViewportDimension: MediaQuery.sizeOf(dragContext).width,
               cacheExtent: stateManager.configuration.columnCacheExtent,
+              cacheSettled: stateManager.scroll.verticalScrollSettled,
               children: cells,
             )
           : CustomMultiChildLayout(

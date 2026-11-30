@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:pluto_grid_plus/pluto_grid_plus.dart';
@@ -17,6 +18,7 @@ class PlutoVisibilityLayout extends RenderObjectWidget
     required this.scrollController,
     this.initialViewportDimension = 1920,
     this.cacheExtent = 0,
+    this.cacheSettled,
   });
 
   @override
@@ -33,6 +35,11 @@ class PlutoVisibilityLayout extends RenderObjectWidget
   /// Viewport widths built beyond each horizontal edge; see
   /// [PlutoGridConfiguration.columnCacheExtent].
   final double cacheExtent;
+
+  /// While `false`, only the visible children are built; once it turns
+  /// `true`, a layout built that way adds the [cacheExtent] children. See
+  /// [PlutoGridScrollController.verticalScrollSettled].
+  final ValueListenable<bool>? cacheSettled;
 
   @override
   PlutoVisibilityLayoutRenderObjectElement createElement() =>
@@ -104,8 +111,32 @@ class PlutoVisibilityLayoutRenderObjectElement extends RenderObjectElement
   double get _visibleLast =>
       scrollController.offset + _contentSize + _cacheExtent;
 
+  PlutoVisibilityLayout get _layout => widget as PlutoVisibilityLayout;
+
+  bool get _cacheSettled => _layout.cacheSettled?.value ?? true;
+
   double get _cacheExtent =>
-      _contentSize * (widget as PlutoVisibilityLayout).cacheExtent;
+      _cacheSettled ? _contentSize * _layout.cacheExtent : 0;
+
+  /// Whether the last build included the cached children.
+  bool _builtWithCache = true;
+
+  ValueListenable<bool>? _cacheSettledListenable;
+
+  void _listenCacheSettled(ValueListenable<bool>? listenable) {
+    if (identical(_cacheSettledListenable, listenable)) {
+      return;
+    }
+    _cacheSettledListenable?.removeListener(_handleCacheSettled);
+    _cacheSettledListenable = listenable;
+    _cacheSettledListenable?.addListener(_handleCacheSettled);
+  }
+
+  void _handleCacheSettled() {
+    if (_cacheSettled && !_builtWithCache && _layout.cacheExtent > 0) {
+      markNeedsBuild();
+    }
+  }
 
   double get _contentSize {
     return scrollController.hasClients &&
@@ -207,6 +238,7 @@ class PlutoVisibilityLayoutRenderObjectElement extends RenderObjectElement
     final visibleWidgets = <Widget>[];
     double startOffset = 0;
     _firstVisible = true;
+    _builtWithCache = _cacheSettled;
 
     for (int i = 0; i < _widgetChildren.length; i += 1) {
       final child = _widgetChildren.elementAt(i);
@@ -240,6 +272,7 @@ class PlutoVisibilityLayoutRenderObjectElement extends RenderObjectElement
     super.mount(parent, newSlot);
 
     scrollController.addListener(scrollListener);
+    _listenCacheSettled(_layout.cacheSettled);
 
     // Safety check to prevent crashes with empty widget children
     if (_widgetChildren.isEmpty) {
@@ -252,6 +285,7 @@ class PlutoVisibilityLayoutRenderObjectElement extends RenderObjectElement
     Element? previousChild;
     double startOffset = 0;
     _firstVisible = true;
+    _builtWithCache = _cacheSettled;
 
     for (int i = 0; i < _widgetChildren.length; i += 1) {
       final layoutChild = _widgetChildren.elementAt(i).layoutChild;
@@ -279,11 +313,13 @@ class PlutoVisibilityLayoutRenderObjectElement extends RenderObjectElement
     super.unmount();
 
     scrollController.removeListener(scrollListener);
+    _listenCacheSettled(null);
   }
 
   @override
   void update(PlutoVisibilityLayout newWidget) {
     super.update(newWidget);
+    _listenCacheSettled(_layout.cacheSettled);
 
     assert(widget == newWidget);
 
@@ -303,6 +339,7 @@ class PlutoVisibilityLayoutRenderObjectElement extends RenderObjectElement
     final List<Widget> visibleWidgets = [];
     double startOffset = 0;
     _firstVisible = true;
+    _builtWithCache = _cacheSettled;
 
     for (int i = 0; i < _widgetChildren.length; i += 1) {
       final layoutChild = _widgetChildren.elementAt(i).layoutChild;
