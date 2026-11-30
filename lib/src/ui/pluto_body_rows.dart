@@ -22,6 +22,16 @@ class PlutoBodyRowsState extends PlutoStateWithChange<PlutoBodyRows> {
 
   List<PlutoRow> _rows = [];
 
+  Map<Key, int>? _rowIndexByKey;
+
+  int? _findRowIndex(Key key) {
+    final Map<Key, int> indexes = _rowIndexByKey ??= <Key, int>{
+      for (int i = 0; i < _rows.length; i++)
+        ValueKey('body_row_${_rows[i].key}'): i,
+    };
+    return indexes[key];
+  }
+
   late final ScrollController _verticalScroll;
 
   late final ScrollController _horizontalScroll;
@@ -60,6 +70,8 @@ class PlutoBodyRowsState extends PlutoStateWithChange<PlutoBodyRows> {
     _columns = _getColumns();
 
     _rows = stateManager.refRows;
+
+    _rowIndexByKey = null;
   }
 
   List<PlutoColumn> _getColumns() {
@@ -103,6 +115,7 @@ class PlutoBodyRowsState extends PlutoStateWithChange<PlutoBodyRows> {
             fit: StackFit.expand,
             children: <Widget>[
               ListView.builder(
+                findChildIndexCallback: _findRowIndex,
                 controller: _verticalScroll,
                 scrollDirection: Axis.vertical,
                 physics: const ClampingScrollPhysics(),
